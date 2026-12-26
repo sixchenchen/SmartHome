@@ -1,0 +1,63 @@
+package com.my.webmodule.mqtt.handler;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.my.commonmodule.constants.DeviceMqttConstants;
+import com.my.commonmodule.utils.JsonUtils;
+import com.my.webmodule.mqtt.core.MqttMessageHandler;
+import com.my.webmodule.service.device.DeviceSensorDataService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+
+
+/**
+ * 传感器数据上报处理器 (Sensor)
+ * <p>Topic: device/{mac}/sensor</p>
+ * <p>Payload:
+ * <pre>
+ * {
+ *   "device": "B4BFE90CDBA1",
+ *   "type": "sensor_batch",
+ *   "timestamp": 1710000000000,
+ *   "data": [
+ *     {
+ *       "source": "slave",
+ *       "address": 1,
+ *       "sensor_key": "temp",
+ *       "sensor_type": "temperature",
+ *       "value": 25.5,
+ *       "unit": "℃"
+ *     }
+ *   ]
+ * }
+ * </pre>
+ * </p>
+ */
+
+@Slf4j
+@Component
+@Order(4)
+@RequiredArgsConstructor
+public class DeviceSensorMessageHandler implements MqttMessageHandler {
+
+    private final JsonUtils jsonUtils;
+    private final DeviceSensorDataService deviceSensorDataService;
+
+    @Override
+    public boolean supports(String topic) {
+        return topic != null && topic.matches(DeviceMqttConstants.SENSOR_TOPIC_PATTERN);
+    }
+
+    @Override
+    public void handle(String topic, String payload, Integer qos) {
+            String deviceId = extractDeviceId(topic);
+            JsonNode json = jsonUtils.parse(payload);
+            JsonNode dataArray = json.path(DeviceMqttConstants.FIELD_DATA);
+
+            if (!dataArray.isArray()) {
+                throw new IllegalArgumentException("传感器数据格式错误，data 节点不是数组");
+            }
+            deviceSensorDataService.processSensorData(deviceId, dataArray);
+    }
+}

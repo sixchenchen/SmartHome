@@ -11,12 +11,14 @@ spring:
       password:
       database: 0
 mqtt:
+  device:
+    host: ${DEV_MQTT_DEVICE_HOST:127.0.0.1}
+    port: 8883
+    keep-alive-interval: 60
   runtime:
     host: 127.0.0.1
-    port: 8883
+    port: 8885
     client-id: java-backend-runtime
-    username: ${DEV_MQTT_USER:java-backend}
-    password: ${DEV_MQTT_PASS:123456}
     ca-cert: certs/iot-ca.crt
     client-cert: certs/java-client.p12
     client-cert-password: ${DEV_CERT_PASS:123456}
@@ -24,13 +26,12 @@ mqtt:
     host: 127.0.0.1
     port: 8884
     client-id: java-backend-provision
-    username: java-backend-provision
     ca-cert: certs/iot-ca.crt
     client-cert: certs/java-client.p12
     client-cert-password: "123456"
 cors:
   # 开发环境允许的来源
-  allowed-origins: http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:5500,http://127.0.0.1:5501
+  allowed-origins: http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:5500,http://127.0.0.1:5501,http://192.168.1.4:5173
 firmware:
   upload-dir: D:/data/firmware/
   base-url: http://localhost:8000/firmware/

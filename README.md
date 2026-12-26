@@ -1,4 +1,4 @@
-# WM_LAOHUA 智能家居物联网平台
+﻿# WM_LAOHUA 智能家居物联网平台
 
 > **文档版本：v1.4 对接说明**<br>
 > **工程版本：`0.0.1-SNAPSHOT`**
@@ -132,7 +132,7 @@ MySQL 保存可查询的业务记录；Redis 提供认证、限流、缓存及 S
 ```text
 WM_LAOHUA/
 ├─ common-module/
-│  └─ src/main/java/com/womi/commonmodule/
+│  └─ src/main/java/com/my/commonmodule/
 │     ├─ constants/       # HTTP、权限、设备、MQTT、OTA、限流等常量
 │     ├─ enums/           # 业务状态与错误码
 │     ├─ exception/       # 业务异常、限流异常
@@ -140,7 +140,7 @@ WM_LAOHUA/
 │     ├─ response/        # ApiResponse
 │     └─ utils/           # JWT、MAC、JSON、验证码等工具
 ├─ business-module/
-│  ├─ src/main/java/com/womi/businessmodule/
+│  ├─ src/main/java/com/my/businessmodule/
 │  │  ├─ config/          # MyBatis-Plus 配置
 │  │  ├─ dto/             # 请求数据对象
 │  │  ├─ handler/         # MyBatis 自动填充
@@ -150,7 +150,7 @@ WM_LAOHUA/
 │  │  └─ vo/              # API/推送响应对象
 │  └─ src/main/resources/mapper/ # MyBatis XML
 └─ web-module/
-   ├─ src/main/java/com/womi/webmodule/
+   ├─ src/main/java/com/my/webmodule/
    │  ├─ config/          # Security、CORS、Redis、WebSocket、ShedLock
    │  ├─ controller/      # auth、user、admin、common HTTP 入口
    │  ├─ filter/          # JWT 认证 Filter
@@ -759,7 +759,7 @@ WebSocket 是实时通道，`GET /api/user/ota/progress/{deviceId}` 是恢复/�
 
 - **数据库**：生产 `DB_HOST`、`DB_USERNAME`、`DB_PASSWORD`；开发可覆盖 `DEV_DB_USER`、`DEV_DB_PASS`。
 - **Redis**：生产 `REDIS_HOST`、`REDIS_PASSWORD`。
-- **MQTT**：生产 `MQTT_HOST`、`MQTT_USERNAME`、`MQTT_PASSWORD`、`MQTT_PROVISION_USERNAME`、`MQTT_PROVISION_PASSWORD`。CA、客户端证书和证书密码也应按目标环境核验。
+- **MQTT**：生产仅需 `MQTT_HOST`；后端通过客户端证书走 mTLS（运行时内部端口 `8885`、注册端口 `8884`），不再依赖用户名密码。设备连接 `8883`，由 EMQX 全局 MySQL 认证器校验 `device_mqtt_auth`。CA、客户端证书和证书密码也应按目标环境核验。
 - **JWT**：通过 `JWT_SECRET` 提供生产签名密钥，不得使用仓库中的开发默认值。
 - **CORS**：`cors.allowed-origins` 配置精确的前端 Origin；当前生产 YAML 使用示例域名，部署必须替换。还需按[第 7 章](#7-限流与风控体系)补齐 `X-Device-Id` 允许头。
 - **文件**：`firmware.upload-dir`、`firmware.base-url` 及头像目录需保证服务进程有权限且对外下载地址可达；上传默认单文件 16 MB、请求 20 MB。
@@ -863,7 +863,7 @@ location /ws {
 
 - [ ] MySQL Schema 与 `smart_device.sql` 一致；数据库备份与升级方案已确认。
 - [ ] Redis 可用；限流计数、令牌黑名单和刷新记录正常。
-- [ ] runtime（8883）与 provision（8884）证书、账号、ACL、订阅 topic/QoS 配置匹配。
+- [ ] 设备业务端口 `8883`、注册端口 `8884`、后端内部 mTLS 端口 `8885` 的证书、账号、ACL、订阅 topic/QoS 配置匹配。
 - [ ] `GET /actuator/health` 返回健康状态；Knife4j 开发环境可访问，生产已关闭。
 - [ ] CORS 白名单包含前端域名，并允许 `X-Device-Id`。
 - [ ] 上传目录可写；固件下载 BaseURL 可由设备访问。

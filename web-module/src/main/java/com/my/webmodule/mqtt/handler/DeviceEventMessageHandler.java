@@ -1,0 +1,51 @@
+package com.my.webmodule.mqtt.handler;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.my.businessmodule.service.device.DeviceEventRecordService;
+import com.my.commonmodule.constants.DeviceMqttConstants;
+import com.my.commonmodule.utils.JsonUtils;
+import com.my.webmodule.mqtt.core.MqttMessageHandler;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+
+/*
+  事件处理器
+  topic: device/{mac}/event
+  payload:
+  {
+  "device": "B4BFE90CDBA1",
+  "type": "event",
+  "timestamp": 1710000000000,
+  "data": {
+    "type": "error",
+    "code": "ERR_SENSOR_001",
+    "message": "地址为2的湿度传感器通信超时"
+      }
+   }
+*/
+
+@Slf4j
+@Component
+@Order(4)
+@RequiredArgsConstructor
+public class DeviceEventMessageHandler implements MqttMessageHandler {
+
+    private final JsonUtils jsonUtils;
+    private final DeviceEventRecordService eventRecordService;
+
+    @Override
+    public boolean supports(String topic) {
+        return topic != null && topic.matches(DeviceMqttConstants.EVENT_TOPIC_PATTERN);
+    }
+
+    @Override
+    public void handle(String topic, String payload, Integer qos) {
+        String deviceId = extractDeviceId(topic);
+        JsonNode json = jsonUtils.parse(payload);
+        if (deviceId == null || json == null) return;
+
+        eventRecordService.processDeviceEvent(deviceId, json);
+    }
+}

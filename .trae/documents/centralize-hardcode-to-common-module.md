@@ -13,7 +13,7 @@
 
 ## common-module 新增常量类（按功能分包）
 
-新增包均位于 `common-module/src/main/java/com/womi/commonmodule/` 下，与现有 `response/`、`utils/` 平级。
+新增包均位于 `../../common-module/src/main/java/com/my/commonmodule/` 下，与现有 `response/`、`utils/` 平级。
 
 ### 1. `device/DeviceConstants.java`
 设备领域常量（来源：`DeviceInfo`、`DeviceDataServiceImpl`、MQTT heart/mos handler）：

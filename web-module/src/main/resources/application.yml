@@ -48,7 +48,7 @@ spring:
 
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
-  type-aliases-package: com.womi.businessmodule.model
+  type-aliases-package: com.my.businessmodule.model
   global-config:
     db-config:
       id-type: auto
@@ -61,12 +61,16 @@ mybatis-plus:
 
 
 mqtt:
-  runtime:
+  # 注册响应下发给设备的接入地址：必须是设备可达的地址 + 8883 业务端口
+  device:
     host: 127.0.0.1
     port: 8883
+    keep-alive-interval: 60
+  runtime:
+    host: 127.0.0.1
+    # 8885 为后端内部 mTLS 监听器，不参与设备密码认证
+    port: 8885
     client-id: java-backend-runtime
-    username: java-backend
-    password: "123456"
     ca-cert: certs/iot-ca.crt
     client-cert: certs/java-client.p12
     client-cert-password: "123456"
@@ -95,7 +99,6 @@ mqtt:
   provision:
     host: 127.0.0.1
     port: 8884
-    username: java-backend-provision
     client-id: java-backend-provision
     ca-cert: certs/iot-ca.crt
     client-cert: certs/java-client.p12
@@ -156,6 +159,6 @@ management:
 
 #logging:
 #  level:
-#    com.womi: debug
-#    com.womi.business.mapper: debug
+#    com.my: debug
+#    com.my.business.mapper: debug
 #    org.eclipse.paho: DEBUG
