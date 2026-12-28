@@ -21,14 +21,14 @@ mqtt:
     client-id: java-backend-runtime
     ca-cert: certs/iot-ca.crt
     client-cert: certs/java-client.p12
-    client-cert-password: ${DEV_CERT_PASS:123456}
+    client-cert-password: ${DEV_CERT_PASS:58eb48c7df55b279fc9fe693128e0df83ca64094c74aa6ba6e3b831be3fa08b7}
   provision:
     host: 127.0.0.1
     port: 8884
     client-id: java-backend-provision
     ca-cert: certs/iot-ca.crt
     client-cert: certs/java-client.p12
-    client-cert-password: "123456"
+    client-cert-password: ${DEV_CERT_PASS:58eb48c7df55b279fc9fe693128e0df83ca64094c74aa6ba6e3b831be3fa08b7}
 cors:
   # 开发环境允许的来源
   allowed-origins: http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:5500,http://127.0.0.1:5501,http://192.168.1.4:5173
@@ -36,4 +36,13 @@ firmware:
   upload-dir: D:/data/firmware/
   base-url: http://localhost:8000/firmware/
 
+# 设备证书签发（敏感路径/密码走环境变量）
+device:
+  cert:
+    issuer-type: BC_LOCAL
+    ca-cert-path: ${user.dir}/web-module/src/main/resources/certs/iot-ca.crt
+    ca-key-path: ${user.dir}/web-module/src/main/resources/certs/iot-ca.key
+    ca-key-password: ${CA_KEY_PASSWORD:}
+    valid-days: 397
+    issuer-cn: iot-ca
 

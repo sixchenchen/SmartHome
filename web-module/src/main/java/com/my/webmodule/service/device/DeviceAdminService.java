@@ -5,6 +5,7 @@ import com.my.businessmodule.dto.AdminDeviceCommandRequest;
 import com.my.businessmodule.dto.DeviceAdminUpdateRequest;
 import com.my.businessmodule.dto.DeviceCreateRequest;
 import com.my.businessmodule.vo.device.AdminDeviceVO;
+import com.my.businessmodule.vo.device.DeviceCreateVO;
 import com.my.businessmodule.vo.device.DeviceBindingVO;
 import com.my.businessmodule.vo.device.DeviceOnlineStatsVO;
 
@@ -14,7 +15,7 @@ public interface DeviceAdminService {
 
     Page<AdminDeviceVO> pageDevices(Integer pageNum, Integer pageSize, String keyword);
 
-    void createDevice(DeviceCreateRequest request);
+    DeviceCreateVO createDevice(DeviceCreateRequest request);
 
     void deleteDevice(Long id);
 

@@ -32,7 +32,7 @@ class WebModuleApplicationTests {
     @Test
     public void testHash() {
         String salt = "667f13ac5e1c4dbdddb7f4c288bb0856";
-        String password = "123456";
+        String password = "65933";
 
         String hash = SaltPasswordUtils.hash(password, salt);
         System.out.println("计算哈希: " + hash);

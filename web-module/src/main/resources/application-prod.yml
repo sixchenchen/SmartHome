@@ -17,12 +17,17 @@ mqtt:
   runtime:
     host: ${MQTT_HOST}
     port: 8885
-    client-id: ${MQTT_RUNTIME_CLIENT_ID:wm-laohua-server-prod}
+    client-id: ${MQTT_RUNTIME_CLIENT_ID:my-smart-server-prod}
+    ca-cert: ${MQTT_CA_CERT:/opt/myapp/certs/iot-ca.crt}
+    client-cert: ${MQTT_RUNTIME_CLIENT_CERT:/opt/myapp/certs/java-client.p12}
+    client-cert-password: ${MQTT_RUNTIME_CERT_PASSWORD}
   provision:
     host: ${MQTT_HOST}
     port: 8884
-    client-id: ${MQTT_PROVISION_CLIENT_ID:wm-laohua-provision-prod}
-    ca-cert: certs/iot-ca.crt
+    client-id: ${MQTT_PROVISION_CLIENT_ID:my-smart-provision-prod}
+    ca-cert: ${MQTT_CA_CERT:/opt/myapp/certs/iot-ca.crt}
+    client-cert: ${MQTT_PROVISION_CLIENT_CERT:/opt/myapp/certs/java-client.p12}
+    client-cert-password: ${MQTT_PROVISION_CERT_PASSWORD}
 
 firmware:
   upload-dir: /data/firmware/
@@ -47,3 +52,14 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+# 设备证书签发（敏感路径/密码走环境变量）
+device:
+  cert:
+    issuer-type: ${CERT_ISSUER_TYPE:BC_LOCAL}
+    ca-cert-path: ${CA_CERT_PATH:/opt/myapp/certs/iot-ca.crt}
+    ca-key-path: ${CA_KEY_PATH:/opt/myapp/certs/iot-ca.key}
+    ca-key-password: ${CA_KEY_PASSWORD:}
+    valid-days: ${CERT_VALID_DAYS:397}
+    issuer-cn: iot-ca
+    cdp-url: ${CERT_CDP_URL:}

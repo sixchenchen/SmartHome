@@ -18,6 +18,11 @@ target/
 *.iws
 *.iml
 *.ipr
+.env
+*.p12
+*.jks
+*.key
+certs/
 
 ### NetBeans ###
 /nbproject/private/

@@ -6,6 +6,7 @@ import com.my.businessmodule.dto.DeviceAdminUpdateRequest;
 import com.my.businessmodule.dto.DeviceBindingUnbindRequest;
 import com.my.businessmodule.dto.DeviceCreateRequest;
 import com.my.businessmodule.vo.device.AdminDeviceVO;
+import com.my.businessmodule.vo.device.DeviceCreateVO;
 import com.my.businessmodule.vo.device.DeviceBindingVO;
 import com.my.businessmodule.vo.device.DeviceOnlineStatsVO;
 import com.my.commonmodule.constants.CsvConstants;
@@ -132,13 +133,12 @@ public class AdminDeviceController {
     }
 
     /**
-     * 新增设备
+     * 新增设备（含证书签发，证书+私钥一次性返回）
      */
     @PostMapping
     @PreAuthorize("hasAuthority('" + PermissionConstants.DEVICE_CREATE + "')")
-    public ApiResponse<Void> addDevice(@RequestBody @Valid DeviceCreateRequest request) {
-        deviceAdminService.createDevice(request);
-        return ApiResponse.success(null);
+    public ApiResponse<DeviceCreateVO> addDevice(@RequestBody @Valid DeviceCreateRequest request) {
+        return ApiResponse.success(deviceAdminService.createDevice(request));
     }
 
     /**

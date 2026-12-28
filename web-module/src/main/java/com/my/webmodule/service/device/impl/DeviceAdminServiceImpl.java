@@ -11,8 +11,10 @@ import com.my.businessmodule.model.device.*;
 import com.my.businessmodule.mapper.sys.SysUserMapper;
 import com.my.businessmodule.model.sys.SysUser;
 import com.my.businessmodule.vo.device.AdminDeviceVO;
+import com.my.businessmodule.vo.device.DeviceCreateVO;
 import com.my.businessmodule.vo.device.DeviceBindingVO;
 import com.my.businessmodule.vo.device.DeviceOnlineStatsVO;
+import com.my.webmodule.service.cert.DeviceCertService;
 import com.my.commonmodule.constants.DeviceCommandConstants;
 import com.my.commonmodule.constants.DeviceConstants;
 import com.my.commonmodule.constants.RedisConstants;
@@ -58,6 +60,8 @@ public class DeviceAdminServiceImpl implements DeviceAdminService {
     private final DeviceSlaveDataMapper deviceSlaveDataMapper;
     private final DeviceCommandMapper deviceCommandMapper;
     private final DeviceSensorRecordMapper deviceSensorRecordMapper;
+    private final DeviceCertService deviceCertService;
+    private final DeviceCertMapper deviceCertMapper;
     private final DeviceEventRecordMapper deviceEventRecordMapper;
     private final DeviceHeartbeatRecordMapper deviceHeartbeatRecordMapper;
     private final DeviceStateRecordMapper deviceStateRecordMapper;
@@ -211,7 +215,7 @@ public class DeviceAdminServiceImpl implements DeviceAdminService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void createDevice(DeviceCreateRequest request) {
+    public DeviceCreateVO createDevice(DeviceCreateRequest request) {
         String cleanMac = MacUtils.normalize(request.getDeviceId());
         if (cleanMac == null || !cleanMac.matches(RegexConstants.MAC)) {
             throw new BusinessException(ErrorCode.MAC_FORMAT_ERROR, "MAC地址格式不正确");
@@ -280,6 +284,22 @@ public class DeviceAdminServiceImpl implements DeviceAdminService {
         }
 
         log.info("管理员创建设备成功: deviceId={}, bindCode={}", cleanMac, device.getBindCode());
+
+        // 5. 插一条 device_cert 记录，status=PENDING_CERT
+        //    （CSR 流程：设备上传 CSR 后才签发证书，后端不接触私钥）
+        DeviceCert pendingCert = new DeviceCert();
+        pendingCert.setDeviceId(cleanMac);
+        pendingCert.setSubjectCn(cleanMac);
+        pendingCert.setIssuerCn("iot-ca");
+        pendingCert.setStatus("PENDING_CERT");
+        deviceCertMapper.insert(pendingCert);
+
+        // 6. 组装返回（不返回证书/私钥）
+        DeviceCreateVO vo = new DeviceCreateVO();
+        vo.setDeviceId(cleanMac);
+        vo.setBindCode(device.getBindCode());
+        vo.setCertStatus("PENDING_CERT");
+        return vo;
     }
 
     @Override

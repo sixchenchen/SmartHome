@@ -1,10 +1,8 @@
 server:
   port: 8080
-
 spring:
   profiles:
     default: dev
-
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     type: com.alibaba.druid.pool.DruidDataSource
@@ -73,7 +71,7 @@ mqtt:
     client-id: java-backend-runtime
     ca-cert: certs/iot-ca.crt
     client-cert: certs/java-client.p12
-    client-cert-password: "123456"
+    client-cert-password: ${MQTT_RUNTIME_CERT_PASSWORD:}
     topics:
       - device/+/presence
       - device/+/heartbeat
@@ -102,7 +100,7 @@ mqtt:
     client-id: java-backend-provision
     ca-cert: certs/iot-ca.crt
     client-cert: certs/java-client.p12
-    client-cert-password: "123456"
+    client-cert-password: ${MQTT_RUNTIME_CERT_PASSWORD:}
     topics:
       - /provision/device/+/register
     qos:
@@ -117,6 +115,17 @@ firmware:
   file-name-pattern: "firmware_%s_%s.bin"
   max-size: 16MB
   max-request-size: 20MB
+
+# 设备证书签发（敏感路径/密码走环境变量）
+device:
+  cert:
+    issuer-type: ${CERT_ISSUER_TYPE:BC_LOCAL}        # dev=BC_LOCAL，prod=KMS（预留）
+    ca-cert-path: ${CA_CERT_PATH:certs/iot-ca.crt}
+    ca-key-path: ${CA_KEY_PATH:}                     # 仅 BC_LOCAL 模式使用
+    ca-key-password: ${CA_KEY_PASSWORD:}             # 环境变量注入，无默认
+    valid-days: ${CERT_VALID_DAYS:397}
+    issuer-cn: iot-ca
+    cdp-url: ${CERT_CDP_URL:}                         # CRL HTTPS 地址
 
 captcha:
   # 是否启用登录验证码校验
