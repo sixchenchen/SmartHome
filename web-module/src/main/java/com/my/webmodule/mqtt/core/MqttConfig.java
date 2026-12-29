@@ -197,11 +197,16 @@ public class MqttConfig {
 
     /**
      * 加载 CA 证书和 Java 客户端 P12 证书，构建双向认证的 SSLSocketFactory
+     * <p>
+     * 路径兼容两种写法：
+     * - dev：相对路径，如 {@code certs/iot-ca.crt}（走 classpath）
+     * - prod：Linux 绝对路径，如 {@code /opt/myapp/certs/java-client.p12}（走文件系统）
+     * </p>
      */
     private SSLSocketFactory buildSslSocketFactory(String caCertPath, String p12Path, String p12Password) throws Exception {
         // 1. 加载客户端身份（KeyManager）
         KeyStore keyStore = KeyStore.getInstance("PKCS12");
-        try (InputStream ksStream = new ClassPathResource(p12Path).getInputStream()) {
+        try (InputStream ksStream = openCertResource(p12Path)) {
             keyStore.load(ksStream, p12Password.toCharArray());
         }
         KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
@@ -211,7 +216,7 @@ public class MqttConfig {
         CertificateFactory cf = CertificateFactory.getInstance("X.509");
         KeyStore trustStore = KeyStore.getInstance(KeyStore.getDefaultType());
         trustStore.load(null, null);
-        try (InputStream caStream = new ClassPathResource(caCertPath).getInputStream()) {
+        try (InputStream caStream = openCertResource(caCertPath)) {
             Certificate ca = cf.generateCertificate(caStream);
             trustStore.setCertificateEntry("iot-ca", ca);
         }
@@ -223,5 +228,21 @@ public class MqttConfig {
         ctx.init(kmf.getKeyManagers(), tmf.getTrustManagers(), new SecureRandom());
 
         return ctx.getSocketFactory();
+    }
+
+    /**
+     * 打开证书资源：以 "/" 开头的 Linux 绝对路径走文件系统，否则按 classpath 加载。
+     * 解决 prod 部署时 /opt/myapp/certs/... 被 ClassPathResource 误判的问题。
+     */
+    private InputStream openCertResource(String path) throws java.io.IOException {
+        org.springframework.core.io.Resource resource =
+                path != null && path.startsWith("/")
+                        ? new org.springframework.core.io.FileSystemResource(path)
+                        : new ClassPathResource(path);
+        if (!resource.exists()) {
+            throw new java.io.FileNotFoundException(
+                    "证书文件不存在: " + path + " (resolved: " + resource.getDescription() + ")");
+        }
+        return resource.getInputStream();
     }
 }

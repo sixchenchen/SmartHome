@@ -23,6 +23,13 @@ target/
 *.jks
 *.key
 certs/
+.evn
+*.pem
+*.tmp.pem
+*.log
+logs/
+uploads/
+/data/
 
 ### NetBeans ###
 /nbproject/private/
