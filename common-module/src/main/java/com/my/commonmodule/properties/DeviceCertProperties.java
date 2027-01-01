@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 /**
  * 设备证书签发配置
  *
- * <p>敏感路径与密码通过环境变量注入，不写默认值。</p>
+ * 敏感路径与密码通过环境变量注入，不写默认值。
  */
 @Data
 @Component

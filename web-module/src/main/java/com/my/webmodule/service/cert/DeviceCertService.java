@@ -58,6 +58,7 @@ import java.util.regex.Pattern;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+@org.springframework.context.annotation.DependsOn("caConfigValidator")
 public class DeviceCertService {
 
     private static final String BC_PROVIDER = "BC";
@@ -114,8 +115,9 @@ public class DeviceCertService {
         LocalDateTime notAfter = notBefore.plusDays(properties.getValidDays());
         BigInteger serial = BigInteger.valueOf(System.currentTimeMillis());
 
-        // issuer 必须与 CA 证书的真实 subject 一致（从 CA 证书读取，不能写死）
-        X500Name issuerDn = new X500Name(caCert.getSubjectX500Principal().getName());
+        // issuer 必须与 CA 证书的真实 subject 一致：直接从 CA 证书的 DER 字节构造 X500Name，
+        // 保持 RDN 原始顺序（不能用 getName()，它返回 RFC 2253 规范化字符串，会反转 RDN 顺序）
+        X500Name issuerDn = X500Name.getInstance(caCert.getSubjectX500Principal().getEncoded());
         X500Name subjectDn = new X500Name("CN=" + mac + ", O=MY-Smart");
 
         X509v3CertificateBuilder builder = new X509v3CertificateBuilder(
@@ -185,7 +187,8 @@ public class DeviceCertService {
         PublicKey devicePub = deviceKeyPair.getPublic();
         SubjectPublicKeyInfo pubInfo = SubjectPublicKeyInfo.getInstance(devicePub.getEncoded());
 
-        X500Name issuerDn = new X500Name(caCert.getSubjectX500Principal().getName());
+        // 保持 CA subject 原始 RDN 顺序（不能用 getName()，会反转顺序）
+        X500Name issuerDn = X500Name.getInstance(caCert.getSubjectX500Principal().getEncoded());
         X500Name subjectDn = new X500Name("CN=" + mac + ", O=MY-Smart");
 
         X509v3CertificateBuilder builder = new X509v3CertificateBuilder(
@@ -296,6 +299,10 @@ public class DeviceCertService {
             }
             if (obj instanceof KeyPair keyPair) {
                 return keyPair.getPrivate();
+            }
+            // PKCS#8 格式（BEGIN PRIVATE KEY）兼容
+            if (obj instanceof org.bouncycastle.asn1.pkcs.PrivateKeyInfo privateKeyInfo) {
+                return converter.getPrivateKey(privateKeyInfo);
             }
             throw new IllegalStateException("无法解析 CA 私钥：" + properties.getCaKeyPath());
         }

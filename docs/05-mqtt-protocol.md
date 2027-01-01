@@ -607,3 +607,129 @@ QoS: 1
 - [ ] OTA 进度能正常上报（otaState 各状态流转正确）
 
 全部打勾 = 设备对接完成。
+
+---
+
+## 15. 本地跑通模拟器（device_onboarding_simulator.py）
+
+> **目的**：不写一行固件代码，用 Python 脚本模拟一台真实设备，把"生成密钥对 → CSR → 后端签发 → 8884 注册 → 8883 运行"整条链路跑一遍。
+> **文件位置**：`web-module/src/main/resources/python/device_onboarding_simulator.py`
+
+### 15.1 前置准备（按顺序做完）
+
+| # | 事项 | 说明 |
+|---|---|---|
+| 1 | 后端已启动（prod profile，8080） | 服务器日志看到 `Started WebModuleApplication` 即可 |
+| 2 | EMQX 已启动，8883/8884 端口可达 | `netstat -ano | findstr "8883 8884"` |
+| 3 | 已拿到管理员 JWT | 用管理员账号调 `POST /api/auth/login` 拿 token |
+| 4 | 已在后台创建一台设备 | `POST /api/admin/devices`，记下返回的 `deviceId`（MAC）和 `bindCode` |
+| 5 | 本地有 iot-ca.crt 文件 | 从服务器 `/opt/myapp/certs/iot-ca.crt` 拷贝到本地 |
+| 6 | Python 3.10+ 已装依赖 | `pip install paho-mqtt cryptography` |
+
+### 15.2 准备管理员 JWT
+
+```bash
+# 调登录接口拿 token（替换账号密码）
+curl -X POST http://127.0.0.1:8080/api/auth/login ^
+  -H "Content-Type: application/json" ^
+  -d "{\"username\":\"admin\",\"password\":\"<你的密码>\",\"captchaKey\":\"<captchaKey>\",\"captchaCode\":\"<验证码>\"}"
+```
+
+返回的 `data.token` 就是下面 `--token` 参数要用的 JWT。
+
+### 15.3 运行模拟器（Windows PowerShell）
+
+> ⚠️ **关键：`--ca` 必须与你连的 EMQX 服务端证书是同一套 CA**。
+> - 如果本地 EMQX 用的是 **dev 证书**（server_key\server.crt，issuer=My-IoT-Root-CA）→ 用 `server_key\iot-ca.crt`
+> - 如果本地 EMQX 用的是 **prod 证书**（prod_key\server.crt，issuer=CN=iot-ca）→ 用 `prod_key\iot-ca.crt`
+> - 判断方法：`openssl s_client -connect 127.0.0.1:8884 -showcerts` 看 issuer= 那行
+
+```powershell
+# 本地 EMQX 用 prod 证书（issuer=CN=iot-ca）→ 用 prod_key 这套 CA
+python D:\data\c_code\Java\WM_LAOHUA\web-module\src\main\resources\python\device_onboarding_simulator.py `
+    --mac B4BFE90CDBA1 `
+    --host 127.0.0.1 `
+    --api-base http://127.0.0.1:8080 `
+    --token <管理员JWT> `
+    --ca D:\data\mqtt_auth_key\prod_key\iot-ca.crt
+```
+
+**参数说明**：
+
+| 参数 | 说明 | 示例 |
+|---|---|---|
+| `--mac` | 设备 MAC（12 位大写 hex，必须是后台已创建的） | `B4BFE90CDBA1` |
+| `--host` | EMQX 地址（本地跑填 `127.0.0.1`，跑远程填 `120.25.222.241`） | `127.0.0.1` |
+| `--api-base` | 后端 HTTP 地址 | `http://127.0.0.1:8080` |
+| `--token` | 管理员 JWT（调 CSR 签发接口用） | `eyJhbGciOi...` |
+| `--ca` | iot-ca.crt 本地路径 | `D:\...\iot-ca.crt` |
+| `--provision-port` | 可选，默认 8884 | - |
+
+### 15.4 预期输出（成功链路）
+
+```
+============================================================
+模拟设备: B4BFE90CDBA1  EMQX: 127.0.0.1
+============================================================
+[步骤3] 已现场生成设备 EC P-256 密钥对（私钥永不出设备）
+[步骤4] 提交 CSR 到后端: http://127.0.0.1:8080/api/admin/devices/B4BFE90CDBA1/cert/issue
+[步骤4] 后端签发成功 - serial=1a2bc383a1f, validTo=2028-01-29T18:35:31, status=CERT_ISSUED
+[步骤4] 证书已写入: C:\Users\...\Temp\wm_device_sim\B4BFE90CDBA1.crt
+[步骤4] 私钥已写入: C:\Users\...\Temp\wm_device_sim\B4BFE90CDBA1.key
+
+========== 步骤5：注册（127.0.0.1:8884） ==========
+[OK] 已连接 8884
+[OUT] 已发布注册请求
+[IN] 注册响应 - /provision/device/B4BFE90CDBA1/config
+{ "code": 0, "data": { "mqtt": { "host": "120.25.222.241", "port": 8883, ... } } }
+[OK] 注册成功
+[INFO] 已断开 8884
+
+========== 步骤6：业务运行（120.25.222.241:8883） ==========
+[OK] 已连接 8883
+[OUT] presence/online
+[OK] 心跳线程启动（每 30 秒）
+
+[INFO] 设备运行中。现在可手动走步骤7：
+       POST http://127.0.0.1:8080/api/user/devices/bind
+       {"deviceId":"B4BFE90CDBA1","bindCode":"<管理员创建时拿到的绑定码>"}
+       Ctrl+C 退出
+```
+
+看到 `presence/online` + 心跳每 30 秒输出一次 = **整条链路跑通**。
+
+### 15.5 常见报错对照
+
+| 报错 | 原因 | 解决 |
+|---|---|---|
+| `提交 CSR 失败: 401 Unauthorized` | JWT 过期或没带 | 重新登录拿新 JWT |
+| `后端签发失败: CSR CN 与设备 MAC 不一致` | `--mac` 与后台设备的 MAC 对不上 | 核对后台创建时返回的 `deviceId` |
+| `[ERR] 连接 8884 失败，返回码: X` | mTLS 握手失败 | 检查 `--ca` 路径是否指向 iot-ca.crt |
+| `[ERR] 注册超时` | 后端没收到注册请求 | 确认 EMQX 8884 端口在监听、后端 PROVISION 客户端已订阅 |
+| `[FATAL] 注册失败，退出` | 设备不在白名单或未启用 | 后台检查设备状态、白名单是否 enabled |
+| `[ERR] 连接 8883 失败` | 注册返回的用户名密码错 | 检查后端 `device_mqtt_auth` 表是否有该设备记录 |
+
+### 15.6 验证设备上线（另开窗口）
+
+模拟器跑起来后，另开一个终端验证：
+
+```powershell
+# 1. 看后端日志，应能看到 presence/heartbeat 消息被处理
+Get-Content D:\data\c_code\Java\WM_LAOHUA\web-module.log -Wait -Tail 20
+
+# 2. 或调设备列表接口，确认状态变为 ONLINE
+curl -H "Authorization: Bearer <用户JWT>" http://127.0.0.1:8080/api/user/devices
+```
+
+### 15.7 后续：用户绑定（步骤 7）
+
+模拟器只跑设备侧，**绑定动作要用户自己调**：
+
+```powershell
+curl -X POST http://127.0.0.1:8080/api/user/devices/bind `
+  -H "Authorization: Bearer <普通用户JWT>" `
+  -H "Content-Type: application/json" `
+  -d "{\"deviceId\":\"B4BFE90CDBA1\",\"bindCode\":\"<6位绑定码>\"}"
+```
+
+绑定后设备才会出现在该用户的设备列表里。

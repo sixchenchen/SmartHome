@@ -40,8 +40,8 @@ firmware:
 device:
   cert:
     issuer-type: BC_LOCAL
-    ca-cert-path: ${user.dir}/web-module/src/main/resources/certs/iot-ca.crt
-    ca-key-path: ${user.dir}/web-module/src/main/resources/certs/iot-ca.key
+    ca-cert-path: certs/iot-ca.crt
+    ca-key-path: certs/iot-ca.key
     ca-key-password: ${CA_KEY_PASSWORD:}
     valid-days: 397
     issuer-cn: iot-ca

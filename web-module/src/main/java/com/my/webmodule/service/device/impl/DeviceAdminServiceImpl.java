@@ -14,16 +14,14 @@ import com.my.businessmodule.vo.device.AdminDeviceVO;
 import com.my.businessmodule.vo.device.DeviceCreateVO;
 import com.my.businessmodule.vo.device.DeviceBindingVO;
 import com.my.businessmodule.vo.device.DeviceOnlineStatsVO;
+import com.my.commonmodule.enums.*;
+import com.my.commonmodule.properties.DeviceCertProperties;
 import com.my.webmodule.service.cert.DeviceCertService;
 import com.my.commonmodule.constants.DeviceCommandConstants;
 import com.my.commonmodule.constants.DeviceConstants;
 import com.my.commonmodule.constants.RedisConstants;
 import com.my.commonmodule.constants.RegexConstants;
 import com.my.commonmodule.constants.ScheduleConstants;
-import com.my.commonmodule.enums.BindStatus;
-import com.my.commonmodule.enums.DeviceOnlineStatus;
-import com.my.commonmodule.enums.EnableStatus;
-import com.my.commonmodule.enums.ErrorCode;
 import com.my.commonmodule.exception.BusinessException;
 import com.my.commonmodule.utils.MacUtils;
 import com.my.webmodule.service.device.DeviceAdminService;
@@ -67,6 +65,7 @@ public class DeviceAdminServiceImpl implements DeviceAdminService {
     private final DeviceStateRecordMapper deviceStateRecordMapper;
     private final SysUserMapper sysUserMapper;
     private final DeviceControlService deviceControlService;
+    private final DeviceCertProperties deviceCertProperties;
 
     @Override
     public Page<AdminDeviceVO> pageDevices(Integer pageNum, Integer pageSize, String keyword) {
@@ -218,7 +217,7 @@ public class DeviceAdminServiceImpl implements DeviceAdminService {
     public DeviceCreateVO createDevice(DeviceCreateRequest request) {
         String cleanMac = MacUtils.normalize(request.getDeviceId());
         if (cleanMac == null || !cleanMac.matches(RegexConstants.MAC)) {
-            throw new BusinessException(ErrorCode.MAC_FORMAT_ERROR, "MAC地址格式不正确");
+            throw new BusinessException(ErrorCode.MAC_FORMAT_ERROR, ErrorCode.MAC_FORMAT_ERROR.getMessage());
         }
 
         // 1. 校验 MAC 地址是否已存在
@@ -256,14 +255,14 @@ public class DeviceAdminServiceImpl implements DeviceAdminService {
                     log.warn("生成 bind_code 发生碰撞，准备重试 - deviceId: {}, 碰撞的 bindCode: {}", cleanMac, bindCode);
                 } else {
                     // 如果是其他唯一键冲突（如 device_id），说明并发插入发生了，直接抛出
-                    throw new BusinessException(ErrorCode.DEVICE_ALREADY_EXIST, "设备已存在，请勿重复添加");
+                    throw new BusinessException(ErrorCode.DEVICE_CREATE_FAIL, ErrorCode.DEVICE_CREATE_FAIL.getMessage());
                 }
             }
         }
 
         if (!insertSuccess) {
             log.error("设备创建失败：生成唯一 bind_code 重试次数耗尽 - deviceId: {}", cleanMac);
-            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "系统繁忙，设备绑定码生成失败，请重试");
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, ErrorCode.SYSTEM_ERROR.getMessage());
         }
 
         // 4. 安全插入/更新 device_whitelist
@@ -285,20 +284,34 @@ public class DeviceAdminServiceImpl implements DeviceAdminService {
 
         log.info("管理员创建设备成功: deviceId={}, bindCode={}", cleanMac, device.getBindCode());
 
-        // 5. 插一条 device_cert 记录，status=PENDING_CERT
-        //    （CSR 流程：设备上传 CSR 后才签发证书，后端不接触私钥）
-        DeviceCert pendingCert = new DeviceCert();
-        pendingCert.setDeviceId(cleanMac);
-        pendingCert.setSubjectCn(cleanMac);
-        pendingCert.setIssuerCn("iot-ca");
-        pendingCert.setStatus("PENDING_CERT");
-        deviceCertMapper.insert(pendingCert);
+        // 5. upsert 一条 device_cert 记录，status=PENDING_CERT
+        //（CSR 流程：设备上传 CSR 后才签发证书，后端不接触私钥）
+        // 说明：必须 upsert 而非无脑 insert，否则设备被删后重建会撞 uk_device 唯一键，
+        //      导致整个事务回滚（device_info/whitelist 全部没建上）
+        DeviceCert existingCert = deviceCertMapper.selectOne(
+                new LambdaQueryWrapper<DeviceCert>().eq(DeviceCert::getDeviceId, cleanMac)
+        );
+        if (existingCert != null) {
+            // 历史脏记录/已吊销设备重新创建：重置为待签发状态
+            existingCert.setSubjectCn(cleanMac);
+            existingCert.setIssuerCn(deviceCertProperties.getIssuerCn());
+            existingCert.setStatus(DeviceCertStatus.PENDING_CERT.getCode());
+            deviceCertMapper.updateById(existingCert);
+            log.info("device_cert 记录已重置为 PENDING_CERT - deviceId: {}", cleanMac);
+        } else {
+            DeviceCert pendingCert = new DeviceCert();
+            pendingCert.setDeviceId(cleanMac);
+            pendingCert.setSubjectCn(cleanMac);
+            pendingCert.setIssuerCn(deviceCertProperties.getIssuerCn());
+            pendingCert.setStatus(DeviceCertStatus.PENDING_CERT.getCode());
+            deviceCertMapper.insert(pendingCert);
+        }
 
         // 6. 组装返回（不返回证书/私钥）
         DeviceCreateVO vo = new DeviceCreateVO();
         vo.setDeviceId(cleanMac);
         vo.setBindCode(device.getBindCode());
-        vo.setCertStatus("PENDING_CERT");
+        vo.setCertStatus(DeviceCertStatus.PENDING_CERT.getCode());
         return vo;
     }
 

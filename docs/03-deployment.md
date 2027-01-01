@@ -333,6 +333,113 @@ curl http://120.25.222.241/
 # 注册响应必须：mqtt.host = 120.25.222.241, mqtt.port = 8883
 ```
 
+### 10.1 证书体系自洽性验证（上线前必跑）
+
+> **背景**：本项目存在两套证书体系——
+> ① **设备身份认证**：后端用 `iot-ca` 给设备签发证书（CSR 流程）
+> ② **传输加密**：EMQX 服务端证书用于设备验证 broker 身份
+>
+> 两者必须**共用同一个 CA 根证书**，否则设备端 mTLS 双向认证失败（本地已踩过坑：CA 指纹不一致报 `certificate verify failed`）。
+>
+> 上线前必须在 prod 服务器上跑以下 3 条命令，确认"EMQX 实际用的 CA"和"后端签发设备证书用的 CA"是同一套。
+
+#### 步骤 1：抓 EMQX 8884 实际下发的服务端证书 + CA
+
+```bash
+# 抓 8884 的证书链（-showcerts 会列出所有下发证书）
+echo "Q" | openssl s_client -connect 127.0.0.1:8884 -showcerts 2>/dev/null \
+  | openssl x509 -noout -subject -issuer -fingerprint -sha256
+```
+
+**预期输出**：
+```
+subject=CN=emqx-server
+issuer=CN=iot-ca                                    ← 关键：issuer 应该是 CN=iot-ca
+sha256 Fingerprint=XX:XX:XX:...                      ← 记下这个指纹
+```
+
+#### 步骤 2：对比服务器上 iot-ca.crt 的指纹
+
+```bash
+# 后端用的 CA（CSR 签发设备证书用的根证书）
+openssl x509 -in /opt/myapp/certs/iot-ca.crt -noout -subject -issuer -fingerprint -sha256
+```
+
+**预期输出**：
+```
+subject=CN=iot-ca
+issuer=CN=iot-ca
+sha256 Fingerprint=YY:YY:YY:...
+```
+
+#### 步骤 3：判定标准
+
+| 对比结果 | 判定 | 处理 |
+|---|---|---|
+| 步骤1 issuer = `CN=iot-ca` **且** 步骤1下发的CA指纹 == 步骤2指纹 | ✅ **自洽**，可以上线 | 直接继续 |
+| 步骤1 issuer = `CN=My-IoT-Root-CA` 但步骤2 是 `CN=iot-ca` | 🔴 **两套 CA 混用** | 必须统一（见下方） |
+| 两个指纹不一致但 CN 都叫 `iot-ca` | 🔴 **同名不同密钥** | 必须统一（见下方） |
+
+#### 如果不自洽，怎么统一
+
+**目标**：让 EMQX 服务端证书 和 后端设备证书 用同一个 CA 签发。
+
+**推荐做法（以后端用的 `/opt/myapp/certs/iot-ca.crt` 为准）**：
+
+```bash
+# 1. 用这个 CA 重新签发 EMQX 服务端证书（在 prod 服务器上执行）
+cd /opt/myapp/certs/
+
+# 1.1 生成 EMQX 服务端私钥 + CSR
+openssl ecparam -genkey -name prime256v1 -out emqx-server.key
+openssl req -new -key emqx-server.key -out emqx-server.csr \
+  -subj "/CN=emqx-server" \
+  -addext "subjectAltName=IP:120.25.222.241,DNS:localhost,IP:127.0.0.1"
+
+# 1.2 用 iot-ca 签发（必须加 SAN，否则设备端校验 IP 失败）
+openssl x509 -req -in emqx-server.csr \
+  -CA iot-ca.crt -CAkey iot-ca.key \
+  -CAcreateserial -days 825 \
+  -extfile <(printf "subjectAltName=IP:120.25.222.241,DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth") \
+  -out emqx-server.crt
+
+# 1.3 替换 EMQX 配置（EMQX 配置文件里 listener.ssl 指向新证书）
+#    emqx-server.crt → EMQX 的 certfile
+#    iot-ca.crt      → EMQX 的 cacertfile（用于验证设备客户端证书）
+
+# 2. 重启 EMQX
+systemctl restart emqx
+
+# 3. 重新跑步骤 1 验证指纹一致
+```
+
+> **关键点**：EMQX 服务端证书必须带 **SAN 扩展且包含公网 IP `120.25.222.241`**，否则设备端 mTLS 校验会因 IP 不匹配失败（memory 已记此坑）。
+
+#### 步骤 4：端到端冒烟测试（最终验证）
+
+证书自洽后，用本地模拟器跑一次完整流程：
+
+```powershell
+# 本地 Windows 跑（--ca 用 prod 服务器上的 iot-ca.crt 拷贝到本地）
+python device_onboarding_simulator.py `
+    --mac <测试设备MAC> `
+    --host 120.25.222.241 `
+    --api-base http://120.25.222.241/api `
+    --token <管理员JWT> `
+    --ca D:\path\to\prod\iot-ca.crt
+```
+
+**预期看到**：
+```
+[步骤4] 后端签发成功 - status=CERT_ISSUED
+[OK] 已连接 8884
+[OK] 注册成功
+[OK] 已连接 8883
+[OUT] presence/online
+```
+
+看到 `presence/online` = 证书体系自洽 + 设备接入链路全通 = **可以正式上线**。
+
 ---
 
 ## 11. 升级发布

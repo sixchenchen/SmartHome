@@ -33,7 +33,6 @@ public class MqttProperties {
 
     @Data
     public static class Broker {
-
         // ==================== 环境相关：不给默认值 ====================
         /** 必填：yml 里必须配置 */
         private String host;

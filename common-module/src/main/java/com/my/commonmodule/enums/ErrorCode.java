@@ -1,5 +1,7 @@
 package com.my.commonmodule.enums;
 
+import lombok.Setter;
+
 /**
  * 统一错误码
  *
@@ -88,7 +90,8 @@ public enum ErrorCode {
     DEVICE_NOT_BOUND(4209, "您尚未绑定该设备，或已被解绑"),
     DEVICE_NO_PERMISSION(4210, "您未绑定该设备，无权操作"),
     DEVICE_NETWORK_ERROR(4211, "设备心跳超时或网络异常，请稍后重试"),
-    DEVICE_ALREADY_EXIST(4212,"设备MAC地址已存在"),
+    DEVICE_ALREADY_EXIST(4212,"设备已存在"),
+    DEVICE_CREATE_FAIL(4212,"设备创建失败"),
 
 
     // ==================== OTA（4300-4309） ====================
@@ -120,7 +123,8 @@ public enum ErrorCode {
     CONFIG_ERROR(5002, "系统配置缺失"),
     NETWORK_ERROR(5003, "网络异常");
     private final int code;
-    private final String message;
+    @Setter
+    private String message;
 
     ErrorCode(int code, String message) {
         this.code = code;
